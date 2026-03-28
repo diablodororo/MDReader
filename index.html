@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MD Reader</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="node_modules/highlight.js/styles/github.css" id="hljs-theme">
+</head>
+<body>
+  <div id="tab-bar">
+    <div id="tabs"></div>
+    <button id="btn-open" title="開啟檔案 (Cmd+O)">＋</button>
+  </div>
+  <div id="content">
+    <div id="welcome">
+      <div class="welcome-inner">
+        <h1>MD Reader</h1>
+        <p>輕量級 Markdown 閱讀器</p>
+        <div class="actions">
+          <button id="btn-welcome-open">開啟檔案</button>
+          <span class="hint">或拖放 .md 檔案到此視窗</span>
+        </div>
+        <div class="shortcut-list">
+          <div><kbd>⌘O</kbd> 開啟檔案</div>
+          <div><kbd>⌘W</kbd> 關閉分頁</div>
+          <div><kbd>⌘R</kbd> 重新載入</div>
+          <div><kbd>⌘Tab</kbd> 切換分頁</div>
+        </div>
+        <div class="cli-hint">
+          <p>CLI 使用方式：</p>
+          <code>npx electron . file1.md file2.md</code>
+        </div>
+      </div>
+    </div>
+    <div id="markdown-view" class="hidden"></div>
+  </div>
+  <script src="renderer.bundle.js"></script>
+</body>
+</html>
