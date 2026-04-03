@@ -4,3 +4,6 @@ mac-arm64/
 .DS_Store
 builder-debug.yml
 renderer.bundle.js
+.claude/
+www/
+dist/

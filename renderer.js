@@ -18,8 +18,8 @@ function updateHljsTheme() {
   const link = document.getElementById('hljs-theme');
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   link.href = dark
-    ? 'node_modules/highlight.js/styles/github-dark.css'
-    : 'node_modules/highlight.js/styles/github.css';
+    ? 'highlight-styles/github-dark.css'
+    : 'highlight-styles/github.css';
 }
 updateHljsTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateHljsTheme);
@@ -32,6 +32,7 @@ let tabCounter = 0;
 const tabsEl = document.getElementById('tabs');
 const welcomeEl = document.getElementById('welcome');
 const viewEl = document.getElementById('markdown-view');
+const versionEl = document.getElementById('app-version');
 
 // ── 分頁管理 ──
 function addTab(fileName, filePath, content) {
@@ -125,83 +126,122 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-// ── IPC 事件 ──
-window.api.onOpenFile((data) => {
-  addTab(data.fileName, data.filePath, data.content);
-});
+// ── IPC 與 Tauri 整合 ──
+const { open } = require('@tauri-apps/plugin-dialog');
+const { listen } = require('@tauri-apps/api/event');
+const { invoke } = require('@tauri-apps/api/core');
+const { getVersion } = require('@tauri-apps/api/app');
+const { getCurrentWebview } = require('@tauri-apps/api/webview');
 
-window.api.onCloseTab(() => {
-  if (activeTabId !== null) removeTab(activeTabId);
-});
-
-window.api.onReloadTab(async () => {
-  const tab = getActiveTab();
-  if (!tab || !tab.filePath) return;
-  const content = await window.api.readFile(tab.filePath);
-  if (content !== null) {
-    tab.content = content;
-    renderMarkdown();
+async function renderAppVersion() {
+  try {
+    const version = await getVersion();
+    if (versionEl) {
+      versionEl.textContent = `Version ${version}`;
+    }
+  } catch (err) {
+    console.error('Failed to read app version:', err);
   }
-});
+}
 
-window.api.onNextTab(() => {
-  if (tabs.length <= 1) return;
-  const idx = tabs.findIndex(t => t.id === activeTabId);
-  const next = (idx + 1) % tabs.length;
-  switchTab(tabs[next].id);
-  renderMarkdown();
-});
+function extractFilename(path) {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1];
+}
 
-window.api.onPrevTab(() => {
-  if (tabs.length <= 1) return;
-  const idx = tabs.findIndex(t => t.id === activeTabId);
-  const prev = (idx - 1 + tabs.length) % tabs.length;
-  switchTab(tabs[prev].id);
-  renderMarkdown();
-});
+async function loadFile(filePath) {
+  try {
+    const data = await invoke('read_markdown_file', { path: filePath });
+    return {
+      filePath: data.file_path || filePath,
+      fileName: data.file_name || extractFilename(filePath),
+      content: data.content
+    };
+  } catch (err) {
+    console.error('Failed to read file:', err);
+    return null;
+  }
+}
+
+// 監聽來自 Rust 的 CLI 與 Menu 操作
+async function openFilePaths(filePaths) {
+  for (const filePath of filePaths) {
+    const data = await loadFile(filePath);
+    if (data) addTab(data.fileName, data.filePath, data.content);
+  }
+}
+
+async function initializeTauriIntegration() {
+  await listen('menu-open', openFiles);
+  await listen('close-tab', () => { if (activeTabId !== null) removeTab(activeTabId); });
+  await listen('reload-tab', async () => {
+    const tab = getActiveTab();
+    if (!tab || !tab.filePath) return;
+    const data = await loadFile(tab.filePath);
+    if (data) { tab.content = data.content; renderMarkdown(); }
+  });
+  await listen('next-tab', () => {
+    if (tabs.length <= 1) return;
+    const idx = tabs.findIndex(t => t.id === activeTabId);
+    switchTab(tabs[(idx + 1) % tabs.length].id);
+    renderMarkdown();
+  });
+  await listen('prev-tab', () => {
+    if (tabs.length <= 1) return;
+    const idx = tabs.findIndex(t => t.id === activeTabId);
+    switchTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+    renderMarkdown();
+  });
+  await listen('cli-open', async (event) => {
+    await openFilePaths(event.payload);
+  });
+
+  const pendingFiles = await invoke('take_pending_files');
+  await openFilePaths(pendingFiles);
+}
 
 // ── 按鈕 ──
 document.getElementById('btn-open').addEventListener('click', openFiles);
 document.getElementById('btn-welcome-open').addEventListener('click', openFiles);
 
 async function openFiles() {
-  const files = await window.api.openFileDialog();
-  for (const f of files) {
-    addTab(f.fileName, f.filePath, f.content);
+  const selected = await open({
+    multiple: true,
+    filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }]
+  });
+  if (!selected) return;
+  const filePaths = Array.isArray(selected) ? selected : [selected];
+  for (const f of filePaths) {
+    const data = await loadFile(f);
+    if (data) addTab(data.fileName, data.filePath, data.content);
   }
 }
 
 // ── 拖放支援 ──
-let dragCounter = 0;
+document.addEventListener('dragenter', (e) => { e.preventDefault(); });
+document.addEventListener('dragleave', (e) => { e.preventDefault(); });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('drag-over'); });
 
-document.addEventListener('dragenter', (e) => {
-  e.preventDefault();
-  dragCounter++;
-  document.body.classList.add('drag-over');
-});
-
-document.addEventListener('dragleave', (e) => {
-  e.preventDefault();
-  dragCounter--;
-  if (dragCounter <= 0) {
-    dragCounter = 0;
-    document.body.classList.remove('drag-over');
+getCurrentWebview().onDragDropEvent(async (event) => {
+  if (event.payload.type === 'enter' || event.payload.type === 'over') {
+    document.body.classList.add('drag-over');
+    return;
   }
-});
 
-document.addEventListener('dragover', (e) => {
-  e.preventDefault();
-});
-
-document.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  dragCounter = 0;
   document.body.classList.remove('drag-over');
 
-  for (const file of e.dataTransfer.files) {
-    const data = await window.api.readDroppedFile(file.path);
-    if (data) {
-      addTab(data.fileName, data.filePath, data.content);
-    }
+  if (event.payload.type !== 'drop') {
+    return;
+  }
+
+  for (const path of event.payload.paths) {
+    const data = await loadFile(path);
+    if (data) addTab(data.fileName, data.filePath, data.content);
   }
 });
+
+initializeTauriIntegration().catch((err) => {
+  console.error('Failed to initialize Tauri integration:', err);
+});
+renderAppVersion();

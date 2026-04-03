@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MD Reader</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="node_modules/highlight.js/styles/github.css" id="hljs-theme">
+  <link rel="stylesheet" href="highlight-styles/github.css" id="hljs-theme">
 </head>
 <body>
   <div id="tab-bar">
@@ -17,6 +17,7 @@
       <div class="welcome-inner">
         <h1>MD Reader</h1>
         <p>輕量級 Markdown 閱讀器</p>
+        <div class="app-version" id="app-version">Version --</div>
         <div class="actions">
           <button id="btn-welcome-open">開啟檔案</button>
           <span class="hint">或拖放 .md 檔案到此視窗</span>
@@ -29,7 +30,7 @@
         </div>
         <div class="cli-hint">
           <p>CLI 使用方式：</p>
-          <code>npx electron . file1.md file2.md</code>
+          <code>md-reader file1.md file2.md</code>
         </div>
       </div>
     </div>
